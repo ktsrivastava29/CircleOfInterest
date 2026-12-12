@@ -139,3 +139,28 @@ For questions or feature requests, join our Discord or create an issue.
 ---
 
 🚀 Let’s build a community around shared passions! 🌟
+---
+
+## ▶️ Running locally
+
+```bash
+flutter pub get
+flutter run            # any device: Android, iOS, Windows, macOS, Linux, web
+flutter test           # widget/flow tests
+```
+
+Demo login: `demo@circle.app` / `password123`
+
+The app currently runs on an in-memory repository (`lib/data/repositories/in_memory_app_repository.dart`)
+seeded with sample events. Screens depend only on the `AppRepository` interface, so a Supabase-backed
+implementation can be dropped in without touching UI code.
+
+### Project layout
+```
+lib/
+  core/            theme, breakpoints, formatters, shared widgets
+  data/            models + repository interface and in-memory implementation
+  logic/           BLoCs / Cubits (auth, events, chat)
+  config/routes/   go_router setup with auth redirects
+  presentation/    screens and adaptive shell (bottom bar on phones, rail on desktop/web)
+```

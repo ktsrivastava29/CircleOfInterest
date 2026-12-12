@@ -11,6 +11,7 @@ abstract final class AppColors {
   static const teal = Color(0xFF14B8A6);
   static const sky = Color(0xFF3B9EFF);
   static const forest = Color(0xFF2F9E6B);
+  static const lilac = Color(0xFF9D8CFF);
 }
 
 abstract final class AppGradients {

@@ -56,7 +56,9 @@ class EventCard extends StatelessWidget {
                     Text(
                       cat.label.toUpperCase(),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: cat.color,
+                        color: theme.brightness == Brightness.dark
+                            ? Color.lerp(cat.color, Colors.white, 0.3)
+                            : cat.color,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.8,
                       ),

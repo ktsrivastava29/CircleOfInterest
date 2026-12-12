@@ -10,7 +10,7 @@ enum EventCategory {
   tech('Tech', Icons.memory_rounded, AppColors.seed),
   outdoor('Outdoor', Icons.hiking_rounded, AppColors.forest),
   music('Music', Icons.music_note_rounded, AppColors.teal),
-  sports('Sports', Icons.sports_soccer_rounded, AppColors.ink);
+  sports('Sports', Icons.sports_soccer_rounded, AppColors.lilac);
 
   const EventCategory(this.label, this.icon, this.color);
 

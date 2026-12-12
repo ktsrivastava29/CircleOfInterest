@@ -172,7 +172,7 @@ class _EventGrid extends StatelessWidget {
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 380,
-              mainAxisExtent: 270,
+              mainAxisExtent: 250,
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
             ),

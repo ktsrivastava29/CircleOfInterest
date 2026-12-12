@@ -164,3 +164,57 @@ lib/
   config/routes/   go_router setup with auth redirects
   presentation/    screens and adaptive shell (bottom bar on phones, rail on desktop/web)
 ```
+
+---
+
+## 📱 Testing on a real Android phone (wireless debugging)
+
+Needs Android 11+ with **Developer options** enabled, and the phone and PC on the same Wi-Fi.
+
+1. On the phone: **Settings → Developer options → Wireless debugging** → turn it on.
+2. Tap **Pair device with pairing code**. Note the pairing `IP:port` and the 6-digit code.
+3. On the PC:
+   ```bash
+   adb pair <IP>:<PAIR_PORT> <6-digit-code>     # one time only
+   ```
+4. Back on the phone's **Wireless debugging** screen, note the **IP address & Port** (a different port). Then:
+   ```bash
+   adb connect <IP>:<CONNECT_PORT>
+   adb devices                                  # phone should show as "device"
+   ```
+5. Run the app on the phone:
+   ```bash
+   flutter devices                              # find the phone's id
+   flutter run -d <device-id>
+   ```
+
+Notes:
+- The connect port changes whenever wireless debugging restarts. If `adb devices` shows `offline`
+  or nothing, run `adb kill-server && adb start-server` and connect again with the new port.
+- Keep the phone unlocked and the Wireless debugging screen open during the first install.
+- Pairing is kept after restart; only the connect port needs updating.
+
+### Screenshots from the device
+
+```bash
+adb exec-out screencap -p > shot.png
+```
+
+Do not commit pairing codes or IP:port values.
+
+---
+
+## 🖼️ Screenshots (Android phone, Android 15)
+
+| Login | Discover | Event details |
+|---|---|---|
+| ![Login](docs/screenshots/login.png) | ![Discover](docs/screenshots/home.png) | ![Event details](docs/screenshots/event-detail.png) |
+
+| Group chat | Profile | Alerts | Host event |
+|---|---|---|---|
+| ![Chat](docs/screenshots/chat.png) | ![Profile](docs/screenshots/profile.png) | ![Alerts](docs/screenshots/alerts.png) | ![Create event](docs/screenshots/create-event.png) |
+
+### Known issues / next steps
+- Map card on event details is a placeholder until a Google Maps key is added.
+- Data is in-memory: sign-ins and new events reset on app restart (Supabase backend not wired yet).
+- Event details status bar icons are dark over the orange header on some events.

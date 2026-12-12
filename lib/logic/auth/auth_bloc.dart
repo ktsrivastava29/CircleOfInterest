@@ -107,10 +107,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final user = await action();
       emit(AuthState(status: AuthStatus.authenticated, user: user));
     } on AppException catch (err) {
-      emit(AuthState(
-        status: AuthStatus.unauthenticated,
-        error: err.message,
-      ));
+      emit(AuthState(status: AuthStatus.unauthenticated, error: err.message));
     }
   }
 
@@ -120,10 +117,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     final current = state.user;
     if (current == null) return;
-    final updated = await _repo.updateProfile(
-      current.copyWith(name: event.name, bio: event.bio),
-    );
-    emit(AuthState(status: AuthStatus.authenticated, user: updated));
+    try {
+      final updated = await _repo.updateProfile(
+        userId: current.id,
+        name: event.name,
+        bio: event.bio,
+      );
+      emit(AuthState(status: AuthStatus.authenticated, user: updated));
+    } on AppException catch (err) {
+      emit(AuthState(status: AuthStatus.authenticated, user: current, error: err.message));
+    }
   }
 
   Future<void> _onSignedOut(AuthSignedOut event, Emitter<AuthState> emit) async {

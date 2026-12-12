@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/responsive/breakpoints.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/initials_avatar.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/chat_message.dart';
 import '../../data/models/circle_event.dart';
@@ -19,15 +21,23 @@ class ChatScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final event = context.read<EventsBloc>().state.eventById(eventId);
-    final user = context.read<AuthBloc>().state.user;
+    final user = context.select((AuthBloc b) => b.state.user);
+    final event = context.select((EventsBloc b) => b.state.eventById(eventId));
 
-    if (event == null || user == null) {
+    if (user == null || event == null) {
       return Scaffold(
         appBar: AppBar(),
+        body: const EmptyState(icon: Icons.forum_outlined, title: 'Chat unavailable'),
+      );
+    }
+    final canChat = event.isHosted(user.id) || event.isJoined(user.id);
+    if (!canChat) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Group chat')),
         body: const EmptyState(
-          icon: Icons.forum_outlined,
-          title: 'Chat not available',
+          icon: Icons.lock_outline_rounded,
+          title: 'Join to chat',
+          message: 'Only hosts and attendees can see this conversation.',
         ),
       );
     }
@@ -55,45 +65,53 @@ class _ChatView extends StatefulWidget {
 
 class _ChatViewState extends State<_ChatView> {
   final _input = TextEditingController();
-
-  bool get _canChat =>
-      widget.event.isHosted(widget.user.id) || widget.event.isJoined(widget.user.id);
+  final _scroll = ScrollController();
 
   @override
   void dispose() {
     _input.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   void _send() {
     final text = _input.text;
     if (text.trim().isEmpty) return;
-    context.read<ChatCubit>().send(text);
     _input.clear();
+    context.read<ChatCubit>().send(text);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent + 80,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wide;
+    final memberCount = widget.event.attendees.length + 1;
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.event.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            Text('Group chat · ${widget.event.attendees.length + 1} members',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
+                style: theme.textTheme.titleMedium),
+            Text('$memberCount members', style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
           ],
         ),
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
+      body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: Breakpoints.maxForm + 160),
+          constraints: BoxConstraints(maxWidth: wide ? 760 : double.infinity),
           child: Column(
             children: [
               Expanded(
@@ -106,64 +124,28 @@ class _ChatViewState extends State<_ChatView> {
                       return const EmptyState(
                         icon: Icons.chat_bubble_outline_rounded,
                         title: 'No messages yet',
-                        message: 'Say hi to the circle 👋',
+                        message: 'Say hi and coordinate the details with the group.',
                       );
                     }
-                    final msgs = state.messages;
                     return ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: msgs.length,
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      itemCount: state.messages.length,
                       itemBuilder: (context, i) {
-                        final m = msgs[msgs.length - 1 - i];
+                        final m = state.messages[i];
+                        final prev = i > 0 ? state.messages[i - 1] : null;
+                        final sameSender = prev != null && prev.senderId == m.senderId;
                         return _Bubble(
                           message: m,
                           mine: m.senderId == widget.user.id,
+                          showName: !sameSender,
                         );
                       },
                     );
                   },
                 ),
               ),
-              if (!_canChat)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  color: scheme.surfaceContainerHighest,
-                  child: Text(
-                    'Join this event to take part in the chat.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                )
-              else
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _input,
-                            minLines: 1,
-                            maxLines: 4,
-                            textCapitalization: TextCapitalization.sentences,
-                            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => _send(),
-                            decoration: const InputDecoration(hintText: 'Message the circle…'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filled(
-                          tooltip: 'Send',
-                          onPressed: _send,
-                          icon: const Icon(Icons.send_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              _Composer(controller: _input, onSend: _send),
             ],
           ),
         ),
@@ -173,53 +155,121 @@ class _ChatViewState extends State<_ChatView> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.mine});
+  const _Bubble({required this.message, required this.mine, required this.showName});
 
   final ChatMessage message;
   final bool mine;
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final bg = mine ? scheme.primary : scheme.surfaceContainerHighest;
-    final fg = mine ? scheme.onPrimary : scheme.onSurface;
+    final bubbleColor = mine ? scheme.primary : scheme.surface;
+    final textColor = mine ? Colors.white : scheme.onSurface;
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(18),
-              topRight: const Radius.circular(18),
-              bottomLeft: Radius.circular(mine ? 18 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 18),
+    final bubble = Container(
+      constraints: const BoxConstraints(maxWidth: 480),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bubbleColor,
+        border: mine ? null : Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(18),
+          topRight: const Radius.circular(18),
+          bottomLeft: Radius.circular(mine ? 18 : 4),
+          bottomRight: Radius.circular(mine ? 4 : 18),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(message.text, style: TextStyle(color: textColor, fontSize: 15, height: 1.4)),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            formatTime(message.sentAt),
+            style: TextStyle(color: textColor.withValues(alpha: 0.7), fontSize: 11),
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: showName ? 12 : 3),
+      child: Row(
+        mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!mine)
+            SizedBox(
+              width: 34,
+              child: showName ? InitialsAvatar(name: message.senderName, radius: 15) : null,
+            ),
+          if (!mine) const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                if (showName && !mine)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 4),
+                    child: Text(message.senderName,
+                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                bubble,
+              ],
             ),
           ),
-          child: Column(
-            crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              if (!mine)
-                Text(
-                  message.senderName,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Composer extends StatelessWidget {
+  const _Composer({required this.controller, required this.onSend});
+
+  final TextEditingController controller;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(top: BorderSide(color: theme.dividerColor)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                decoration: const InputDecoration(
+                  hintText: 'Message the group',
+                  contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 ),
-              Text(message.text, style: TextStyle(color: fg, height: 1.35)),
-              const SizedBox(height: 2),
-              Text(
-                formatTime(message.sentAt),
-                style: TextStyle(color: fg.withValues(alpha: 0.7), fontSize: 11),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            IconButton.filled(
+              tooltip: 'Send',
+              style: IconButton.styleFrom(backgroundColor: AppColors.brand),
+              onPressed: onSend,
+              icon: const Icon(Icons.send_rounded, color: Colors.white),
+            ),
+          ],
         ),
       ),
     );

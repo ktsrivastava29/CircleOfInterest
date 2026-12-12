@@ -5,76 +5,163 @@ import 'package:go_router/go_router.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/page_container.dart';
+import '../../core/widgets/section_header.dart';
 import '../../data/models/app_notification.dart';
-import '../../data/repositories/app_repository.dart';
+import '../../logic/notifications/notifications_cubit.dart';
 
-class NotificationsScreen extends StatefulWidget {
+class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.rail;
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: PageContainer(
+          child: BlocBuilder<NotificationsCubit, NotificationsState>(
+            builder: (context, state) {
+              final fresh = state.items.where((n) => !n.read).toList();
+              final earlier = state.items.where((n) => n.read).toList();
+
+              return CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, 20, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('Alerts', style: theme.textTheme.headlineMedium)),
+                          if (fresh.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: () => context.read<NotificationsCubit>().markAllRead(),
+                              icon: const Icon(Icons.done_all_rounded, size: 18),
+                              label: const Text('Mark all read'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (state.items.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: EmptyState(
+                        icon: Icons.notifications_none_rounded,
+                        title: 'All caught up',
+                        message: 'RSVPs, cancellations and updates from your events show up here.',
+                      ),
+                    )
+                  else ...[
+                    if (fresh.isNotEmpty) ...[
+                      _Group(title: 'New', items: fresh),
+                    ],
+                    if (earlier.isNotEmpty) ...[
+                      _Group(title: 'Earlier', items: earlier),
+                    ],
+                  ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  late final Future<List<AppNotification>> _future;
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.items});
 
-  @override
-  void initState() {
-    super.initState();
-    _future = context.read<AppRepository>().notifications();
-  }
+  final String title;
+  final List<AppNotification> items;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(child: SectionHeader(title: title)),
+          SliverList.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, i) => _NotificationTile(item: items[i]),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Alerts')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: Breakpoints.maxForm + 100),
-          child: FutureBuilder<List<AppNotification>>(
-            future: _future,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final items = snap.data ?? const <AppNotification>[];
-              if (items.isEmpty) {
-                return const EmptyState(
-                  icon: Icons.notifications_none_rounded,
-                  title: 'All caught up',
-                  message: 'Event updates and reminders will show up here.',
-                );
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.all(16),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, i) {
-                  final n = items[i];
-                  return Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      leading: CircleAvatar(
-                        backgroundColor: scheme.primaryContainer,
-                        child: Icon(Icons.campaign_rounded, color: scheme.onPrimaryContainer),
-                      ),
-                      title: Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text('${n.body}\n${timeAgo(n.createdAt)}'),
-                      ),
-                      isThreeLine: true,
-                      onTap: n.eventId == null
-                          ? null
-                          : () => context.push('/event/${n.eventId}'),
+class _NotificationTile extends StatelessWidget {
+  const _NotificationTile({required this.item});
+
+  final AppNotification item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (icon, color) = switch (item.kind) {
+      NotificationKind.welcome => (Icons.waving_hand_rounded, const Color(0xFFB45309)),
+      NotificationKind.rsvp => (Icons.how_to_reg_rounded, const Color(0xFF047857)),
+      NotificationKind.cancelled => (Icons.event_busy_rounded, scheme.error),
+      NotificationKind.info => (Icons.info_outline_rounded, scheme.primary),
+    };
+
+    return Card(
+      color: item.read ? null : scheme.primary.withValues(alpha: 0.06),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: item.eventId == null ? null : () => context.push('/event/${item.eventId}'),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(item.title,
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                        Text(timeAgo(item.createdAt),
+                            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      ],
                     ),
-                  );
-                },
-              );
-            },
+                    const SizedBox(height: 3),
+                    Text(item.body, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              if (!item.read) ...[
+                const SizedBox(width: 8),
+                Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+                ),
+              ],
+            ],
           ),
         ),
       ),

@@ -6,13 +6,14 @@ import '../../data/models/chat_message.dart';
 import '../../data/repositories/app_repository.dart';
 
 class ChatState extends Equatable {
-  const ChatState({this.messages = const [], this.loading = true});
+  const ChatState({this.messages = const [], this.loading = true, this.error});
 
   final List<ChatMessage> messages;
   final bool loading;
+  final String? error;
 
   @override
-  List<Object?> get props => [messages, loading];
+  List<Object?> get props => [messages, loading, error];
 }
 
 class ChatCubit extends Cubit<ChatState> {
@@ -30,23 +31,33 @@ class ChatCubit extends Cubit<ChatState> {
   final AppUser user;
 
   Future<void> _load() async {
-    final messages = await _repo.messages(eventId);
-    if (isClosed) return;
-    emit(ChatState(messages: messages, loading: false));
+    try {
+      final messages = await _repo.messages(eventId);
+      if (isClosed) return;
+      emit(ChatState(messages: messages, loading: false));
+    } on Object catch (e) {
+      if (isClosed) return;
+      emit(ChatState(loading: false, error: e.toString()));
+    }
   }
 
   Future<void> send(String text) async {
     final body = text.trim();
     if (body.isEmpty) return;
-    final saved = await _repo.sendMessage(ChatMessage(
-      id: '',
-      eventId: eventId,
-      senderId: user.id,
-      senderName: user.name,
-      text: body,
-      sentAt: DateTime.now(),
-    ));
-    if (isClosed) return;
-    emit(ChatState(messages: [...state.messages, saved], loading: false));
+    try {
+      final saved = await _repo.sendMessage(ChatMessage(
+        id: '',
+        eventId: eventId,
+        senderId: user.id,
+        senderName: user.name,
+        text: body,
+        sentAt: DateTime.now(),
+      ));
+      if (isClosed) return;
+      emit(ChatState(messages: [...state.messages, saved], loading: false));
+    } on Object catch (e) {
+      if (isClosed) return;
+      emit(ChatState(messages: state.messages, loading: false, error: e.toString()));
+    }
   }
 }

@@ -5,8 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/date_badge.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/initials_avatar.dart';
+import '../../core/widgets/page_container.dart';
+import '../../core/widgets/section_header.dart';
+import '../../core/widgets/status_pill.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/circle_event.dart';
 import '../../logic/auth/auth_bloc.dart';
@@ -22,11 +27,11 @@ class EventDetailScreen extends StatelessWidget {
     final user = context.select((AuthBloc b) => b.state.user);
 
     return BlocConsumer<EventsBloc, EventsState>(
-      listenWhen: (prev, curr) => curr.error != null && curr.error != prev.error,
+      listenWhen: (p, c) => c.error != null || (c.message != null && c.message != p.message),
       listener: (context, state) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(state.error!)));
+          ..showSnackBar(SnackBar(content: Text(state.error ?? state.message!)));
       },
       builder: (context, state) {
         final event = state.eventById(eventId);
@@ -36,7 +41,7 @@ class EventDetailScreen extends StatelessWidget {
             body: const EmptyState(
               icon: Icons.event_busy_rounded,
               title: 'Event not found',
-              message: 'It may have been removed or is private.',
+              message: 'It may have been cancelled or is private.',
             ),
           );
         }
@@ -58,60 +63,116 @@ class _EventView extends StatelessWidget {
     final hosted = event.isHosted(user.id);
     final joined = event.isJoined(user.id);
 
-    final about = _About(event: event);
-    final side = _SideCard(event: event, user: user, hosted: hosted, joined: joined);
-
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: 180,
+            expandedHeight: 260,
             backgroundColor: cat.color,
             foregroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            title: Text(event.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             flexibleSpace: FlexibleSpaceBar(
-              background: DecoratedBox(
-                decoration: BoxDecoration(gradient: AppGradients.forColor(cat.color)),
-                child: Align(
-                  alignment: const Alignment(0.8, 0.6),
-                  child: Icon(cat.icon, size: 110, color: Colors.white.withValues(alpha: 0.18)),
-                ),
-              ),
+              collapseMode: CollapseMode.pin,
+              background: _Hero(event: event),
             ),
           ),
           SliverToBoxAdapter(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: Breakpoints.maxContent),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: LayoutBuilder(
-                    builder: (context, c) {
-                      final wide = c.maxWidth >= Breakpoints.wide;
-                      if (wide) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 3, child: about),
-                            const SizedBox(width: 24),
-                            SizedBox(width: 360, child: side),
-                          ],
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [about, const SizedBox(height: 20), side],
+            child: PageContainer(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final about = _About(event: event);
+                    final side = _SidePanel(event: event, user: user, hosted: hosted, joined: joined);
+                    if (c.maxWidth >= Breakpoints.wide) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: about),
+                          const SizedBox(width: 24),
+                          SizedBox(width: 360, child: side),
+                        ],
                       );
-                    },
-                  ),
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [side, const SizedBox(height: 24), about],
+                    );
+                  },
                 ),
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
         ],
       ),
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero({required this.event});
+
+  final CircleEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = event.category;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(decoration: BoxDecoration(gradient: AppGradients.forColor(cat.color))),
+        Positioned(
+          right: -20,
+          top: 20,
+          child: Icon(cat.icon, size: 200, color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 24,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(cat.icon, size: 14, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(cat.label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                event.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Hosted by ${event.organizerName}',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -130,79 +191,37 @@ class _About extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          event.title,
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            height: 1.1,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Chip(
-              avatar: Icon(event.category.icon, size: 18, color: event.category.color),
-              label: Text(event.category.label),
-            ),
-            Chip(
-              avatar: Icon(
-                event.privacy == EventPrivacy.public
-                    ? Icons.public_rounded
-                    : Icons.lock_rounded,
-                size: 18,
-              ),
-              label: Text(event.privacy == EventPrivacy.public ? 'Public' : 'Private'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            InitialsAvatar(name: event.organizerName, radius: 16),
-            const SizedBox(width: 10),
-            Text(
-              'Hosted by ${event.organizerName}',
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Text('About', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          event.description,
-          style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
-        ),
+        const SectionHeader(title: 'About'),
+        Text(event.description, style: theme.textTheme.bodyLarge?.copyWith(height: 1.6)),
         const SizedBox(height: 28),
-        Text(
-          'Who is going (${attendees.length})',
-          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
+        SectionHeader(title: 'Who is going (${attendees.length})'),
         if (attendees.isEmpty)
-          Text('No one yet. Be the first!',
+          Text('No one has RSVP’d yet. Be the first!',
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant))
         else
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final a in attendees)
-                Chip(
-                  avatar: InitialsAvatar(name: a.value, radius: 12),
-                  label: Text(a.value),
-                ),
-            ],
+          Card(
+            child: Column(
+              children: [
+                for (var i = 0; i < attendees.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 64),
+                  ListTile(
+                    leading: InitialsAvatar(name: attendees[i].value, radius: 18),
+                    title: Text(attendees[i].value, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    trailing: attendees[i].key == event.organizerId
+                        ? const StatusPill(label: 'Host', color: AppColors.brand)
+                        : null,
+                  ),
+                ],
+              ],
+            ),
           ),
       ],
     );
   }
 }
 
-class _SideCard extends StatelessWidget {
-  const _SideCard({
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({
     required this.event,
     required this.user,
     required this.hosted,
@@ -215,11 +234,21 @@ class _SideCard extends StatelessWidget {
   final bool joined;
 
   void _toggle(BuildContext context) {
-    context.read<EventsBloc>().add(EventRsvpToggled(
-          eventId: event.id,
-          userId: user.id,
-          userName: user.name,
-        ));
+    context.read<EventsBloc>().add(EventRsvpToggled(eventId: event.id, userId: user.id));
+  }
+
+  Future<void> _cancel(BuildContext context) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Cancel this event?',
+      message: 'Attendees will be notified and the event will be removed for everyone.',
+      confirmLabel: 'Cancel event',
+      destructive: true,
+    );
+    if (ok && context.mounted) {
+      context.read<EventsBloc>().add(EventCancelled(eventId: event.id, userId: user.id));
+      context.go('/home');
+    }
   }
 
   @override
@@ -228,7 +257,7 @@ class _SideCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final progress = event.capacity == 0
         ? 0.0
-        : (event.attendees.length / event.capacity).clamp(0.0, 1.0);
+        : (event.attendees.length / event.capacity).clamp(0.0, 1.0).toDouble();
 
     final Widget rsvp;
     if (hosted) {
@@ -240,7 +269,7 @@ class _SideCard extends StatelessWidget {
     } else if (joined) {
       rsvp = OutlinedButton.icon(
         onPressed: () => _toggle(context),
-        icon: const Icon(Icons.check_circle_rounded),
+        icon: const Icon(Icons.check_circle_rounded, color: AppColors.success),
         label: const Text("You're going · Leave"),
       );
     } else if (event.isFull) {
@@ -248,8 +277,8 @@ class _SideCard extends StatelessWidget {
     } else {
       rsvp = FilledButton.icon(
         onPressed: () => _toggle(context),
-        icon: const Icon(Icons.celebration_rounded),
-        label: const Text("I'm in"),
+        icon: const Icon(Icons.how_to_reg_rounded),
+        label: const Text("Count me in"),
       );
     }
 
@@ -259,44 +288,70 @@ class _SideCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DetailRow(icon: Icons.schedule_rounded, title: formatDay(event.startsAt), subtitle: formatTime(event.startsAt)),
-            const SizedBox(height: 14),
-            _DetailRow(icon: Icons.place_rounded, title: event.location, subtitle: 'Venue'),
-            const SizedBox(height: 16),
-            // Map placeholder: swap for a real map widget once a maps key is configured.
+            Row(
+              children: [
+                DateBadge(date: event.startsAt, width: 60),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(formatDay(event.startsAt), style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(formatTime(event.startsAt),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _InfoLine(icon: Icons.place_outlined, text: event.location),
+            const SizedBox(height: 12),
+            _InfoLine(
+              icon: event.privacy == EventPrivacy.public ? Icons.public_rounded : Icons.lock_outline_rounded,
+              text: event.privacy == EventPrivacy.public ? 'Public event' : 'Invite only',
+            ),
+            const SizedBox(height: 18),
             Container(
-              height: 120,
+              height: 110,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
                 gradient: LinearGradient(
-                  colors: [
-                    scheme.primaryContainer,
-                    scheme.tertiaryContainer,
-                  ],
+                  colors: [scheme.primary.withValues(alpha: 0.18), scheme.primary.withValues(alpha: 0.06)],
                 ),
               ),
               child: Center(
-                child: Icon(Icons.map_rounded, size: 40, color: scheme.onPrimaryContainer),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.map_outlined, size: 32, color: scheme.primary),
+                    const SizedBox(height: 4),
+                    Text(event.location,
+                        style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
+                        textAlign: TextAlign.center),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 22),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Spots', style: theme.textTheme.labelLarge),
-                Text(
-                  event.spotsLeft == 0 ? 'Full' : '${event.spotsLeft} left',
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                Text('Capacity', style: theme.textTheme.titleSmall),
+                Flexible(
+                  child: Text(
+                    event.isFull ? 'Full' : '${event.spotsLeft} of ${event.capacity} spots left',
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress.toDouble(),
-                minHeight: 8,
-              ),
+              child: LinearProgressIndicator(value: progress, minHeight: 8),
             ),
             const SizedBox(height: 22),
             rsvp,
@@ -304,8 +359,17 @@ class _SideCard extends StatelessWidget {
               const SizedBox(height: 10),
               FilledButton.tonalIcon(
                 onPressed: () => context.push('/event/${event.id}/chat'),
-                icon: const Icon(Icons.forum_rounded),
+                icon: const Icon(Icons.forum_outlined),
                 label: const Text('Open group chat'),
+              ),
+            ],
+            if (hosted) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: scheme.error),
+                onPressed: () => _cancel(context),
+                icon: const Icon(Icons.event_busy_outlined),
+                label: const Text('Cancel event'),
               ),
             ],
           ],
@@ -315,41 +379,20 @@ class _SideCard extends StatelessWidget {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.icon, required this.title, required this.subtitle});
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.icon, required this.text});
 
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: theme.colorScheme.onPrimaryContainer, size: 20),
-        ),
+        Icon(icon, size: 20, color: scheme.onSurfaceVariant),
         const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
       ],
     );
   }

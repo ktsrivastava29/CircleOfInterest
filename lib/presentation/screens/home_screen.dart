@@ -3,10 +3,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/responsive/breakpoints.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/page_container.dart';
+import '../../core/widgets/section_header.dart';
 import '../../data/models/event_category.dart';
 import '../../logic/auth/auth_bloc.dart';
 import '../../logic/events/events_bloc.dart';
-import '../../core/widgets/empty_state.dart';
 import '../widgets/event_card.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -14,60 +17,54 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthBloc>().state.user;
+    final user = context.select((AuthBloc b) => b.state.user);
     final firstName = (user?.name ?? 'there').split(' ').first;
     final theme = Theme.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wide;
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/create'),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Host event'),
+        label: const Text('New event'),
       ),
       body: SafeArea(
         bottom: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Breakpoints.maxContent),
-            child: RefreshIndicator(
-              onRefresh: () async {
-                final id = context.read<AuthBloc>().state.user?.id ?? '';
-                context.read<EventsBloc>().add(EventsStarted(id));
-              },
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hi, $firstName 👋',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            final id = context.read<AuthBloc>().state.user?.id ?? '';
+            context.read<EventsBloc>().add(EventsStarted(id));
+          },
+          child: PageContainer(
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${greeting()}, $firstName',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Find your circle this week.',
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const _SearchField(),
-                          const SizedBox(height: 14),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text('Discover', style: theme.textTheme.headlineMedium),
+                        const SizedBox(height: 18),
+                        _Toolbar(wide: wide),
+                        const SizedBox(height: 14),
+                        const _CategoryBar(),
+                        const SizedBox(height: 10),
+                      ],
                     ),
                   ),
-                  const SliverToBoxAdapter(child: _CategoryBar()),
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  const _EventGrid(),
-                ],
-              ),
+                ),
+                const _EventList(),
+                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              ],
             ),
           ),
         ),
@@ -76,17 +73,46 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField();
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({required this.wide});
+
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    final search = TextField(
       onChanged: (v) => context.read<EventsBloc>().add(EventsSearchChanged(v)),
       decoration: const InputDecoration(
-        hintText: 'Search events, places, topics…',
+        hintText: 'Search events, places or topics',
         prefixIcon: Icon(Icons.search_rounded),
       ),
+    );
+    final scope = BlocBuilder<EventsBloc, EventsState>(
+      buildWhen: (p, c) => p.scope != c.scope,
+      builder: (context, state) => SegmentedButton<EventScope>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: EventScope.all, label: Text('All')),
+          ButtonSegment(value: EventScope.joined, label: Text('Going')),
+          ButtonSegment(value: EventScope.hosting, label: Text('Hosting')),
+        ],
+        selected: {state.scope},
+        onSelectionChanged: (s) => context.read<EventsBloc>().add(EventsScopeSelected(s.first)),
+      ),
+    );
+
+    if (wide) {
+      return Row(
+        children: [
+          Expanded(child: search),
+          const SizedBox(width: 12),
+          scope,
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [search, const SizedBox(height: 12), scope],
     );
   }
 }
@@ -97,19 +123,17 @@ class _CategoryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = context.select((EventsBloc b) => b.state.category);
-    void select(EventCategory? c) =>
-        context.read<EventsBloc>().add(EventsCategorySelected(c));
+    void select(EventCategory? c) => context.read<EventsBloc>().add(EventsCategorySelected(c));
 
     return SizedBox(
-      height: 44,
+      height: 40,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
         children: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
-              label: const Text('All'),
+              label: const Text('All topics'),
               selected: selected == null,
               onSelected: (_) => select(null),
             ),
@@ -118,9 +142,14 @@ class _CategoryBar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
-                avatar: Icon(c.icon, size: 18, color: c.color),
+                avatar: Icon(c.icon, size: 16, color: selected == c ? Colors.white : c.color),
                 label: Text(c.label),
                 selected: selected == c,
+                selectedColor: c.color,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: selected == c ? Colors.white : null,
+                ),
                 onSelected: (_) => select(c),
               ),
             ),
@@ -130,15 +159,19 @@ class _CategoryBar extends StatelessWidget {
   }
 }
 
-class _EventGrid extends StatelessWidget {
-  const _EventGrid();
+class _EventList extends StatelessWidget {
+  const _EventList();
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<EventsBloc, EventsState>(
+    return BlocConsumer<EventsBloc, EventsState>(
+      listenWhen: (p, c) => c.error != null || (c.message != null && c.message != p.message),
+      listener: (context, state) {
+        final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+        messenger.showSnackBar(SnackBar(content: Text(state.error ?? state.message!)));
+      },
       builder: (context, state) {
-        if (state.status == EventsStatus.initial ||
-            state.status == EventsStatus.loading) {
+        if (state.status == EventsStatus.initial || state.status == EventsStatus.loading) {
           return const SliverFillRemaining(
             hasScrollBody: false,
             child: Center(child: CircularProgressIndicator()),
@@ -157,37 +190,85 @@ class _EventGrid extends StatelessWidget {
 
         final events = state.visible;
         if (events.isEmpty) {
-          return const SliverFillRemaining(
+          return SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
-              icon: Icons.search_off_rounded,
-              title: 'No events match',
-              message: 'Try another search, pick a different topic, or host your own.',
+              icon: state.scope == EventScope.all ? Icons.search_off_rounded : Icons.event_note_rounded,
+              title: switch (state.scope) {
+                EventScope.all => 'No events match',
+                EventScope.joined => "You haven't joined anything yet",
+                EventScope.hosting => "You're not hosting anything yet",
+              },
+              message: state.scope == EventScope.all
+                  ? 'Try another search or topic, or host your own event.'
+                  : 'Upcoming events will show up here.',
+              action: FilledButton.icon(
+                onPressed: () => context.push('/create'),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Host an event'),
+              ),
             ),
           );
         }
 
-        return SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
-          sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 380,
-              mainAxisExtent: 250,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
+        final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wide;
+        final header = SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+          sliver: SliverToBoxAdapter(
+            child: SectionHeader(
+              title: '${events.length} upcoming ${events.length == 1 ? 'event' : 'events'}',
             ),
-            itemCount: events.length,
-            itemBuilder: (context, i) {
-              final e = events[i];
-              return EventCard(
-                event: e,
-                joined: e.isJoined(state.userId),
-                hosted: e.isHosted(state.userId),
-                onTap: () => context.push('/event/${e.id}'),
-              );
-            },
           ),
         );
+
+        void open(String id) => context.push('/event/$id');
+
+        if (wide) {
+          return SliverMainAxisGroup(slivers: [
+            header,
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+              sliver: SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 360,
+                  mainAxisExtent: 300,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                ),
+                itemCount: events.length,
+                itemBuilder: (context, i) {
+                  final e = events[i];
+                  return EventCard(
+                    event: e,
+                    joined: e.isJoined(state.userId),
+                    hosted: e.isHosted(state.userId),
+                    onTap: () => open(e.id),
+                  );
+                },
+              ),
+            ),
+          ]);
+        }
+
+        return SliverMainAxisGroup(slivers: [
+          header,
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            sliver: SliverList.separated(
+              itemCount: events.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, i) {
+                final e = events[i];
+                return EventRow(
+                  event: e,
+                  joined: e.isJoined(state.userId),
+                  hosted: e.isHosted(state.userId),
+                  onTap: () => open(e.id),
+                );
+              },
+            ),
+          ),
+        ]);
       },
     );
   }

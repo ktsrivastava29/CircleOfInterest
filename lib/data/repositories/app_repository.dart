@@ -3,9 +3,9 @@ import '../models/app_user.dart';
 import '../models/chat_message.dart';
 import '../models/circle_event.dart';
 
-/// Single data boundary for the app. Screens and blocs depend only on this
-/// interface; swap the implementation (e.g. a Supabase-backed one) without
-/// touching UI code.
+/// Single data boundary for the app. Blocs and screens depend only on this.
+/// Implementations: [LocalAppRepository] (SQLite, default) and
+/// [SupabaseAppRepository] (enabled with SUPABASE_URL / SUPABASE_ANON_KEY).
 abstract interface class AppRepository {
   Future<AppUser?> currentUser();
   Future<AppUser> signIn({required String email, required String password});
@@ -15,24 +15,35 @@ abstract interface class AppRepository {
     required String password,
   });
   Future<void> signOut();
-  Future<AppUser> updateProfile(AppUser user);
+  Future<AppUser> updateProfile({
+    required String userId,
+    required String name,
+    required String bio,
+  });
 
   Future<List<CircleEvent>> fetchEvents();
+
+  /// Creates the event. `event.organizerId` must be the signed-in user.
   Future<CircleEvent> createEvent(CircleEvent event);
+
+  /// Joins (`join: true`) or leaves an event and returns the updated event.
   Future<CircleEvent> setRsvp({
     required String eventId,
     required String userId,
-    required String userName,
     required bool join,
   });
+
+  /// Host only. Removes the event and notifies attendees.
+  Future<void> cancelEvent({required String eventId, required String userId});
 
   Future<List<ChatMessage>> messages(String eventId);
   Future<ChatMessage> sendMessage(ChatMessage message);
 
-  Future<List<AppNotification>> notifications();
+  Future<List<AppNotification>> notifications(String userId);
+  Future<void> markAllNotificationsRead(String userId);
 }
 
-/// Error with a message safe to show to the user.
+/// Error with a message that is safe to show to the user.
 class AppException implements Exception {
   const AppException(this.message);
 

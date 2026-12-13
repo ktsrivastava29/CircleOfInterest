@@ -233,6 +233,12 @@ Do not commit pairing codes or IP:port values.
 |---|---|---|---|
 | ![Chat](docs/screenshots/chat.png) | ![Profile](docs/screenshots/profile.png) | ![Alerts](docs/screenshots/alerts.png) | ![Create event](docs/screenshots/create-event.png) |
 
+### Rebuilt app on Supabase (Android 15, debug build)
+
+| Login (no demo hint) | Discover (live backend) | RSVP | Group chat (realtime) |
+|---|---|---|---|
+| ![Login](docs/screenshots/v2-login.png) | ![Discover](docs/screenshots/v2-discover.png) | ![RSVP](docs/screenshots/v2-event-rsvp.png) | ![Chat](docs/screenshots/v2-chat.png) |
+
 ### Known issues / next steps
 - Email confirmation is on for the project; sign-up in the app asks you to confirm before login.
 - Push notifications (FCM) are not wired yet; in-app alerts come from the database.

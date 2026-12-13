@@ -4,8 +4,7 @@ import '../models/chat_message.dart';
 import '../models/circle_event.dart';
 
 /// Single data boundary for the app. Blocs and screens depend only on this.
-/// Implementations: [LocalAppRepository] (SQLite, default) and
-/// [SupabaseAppRepository] (enabled with SUPABASE_URL / SUPABASE_ANON_KEY).
+/// Implemented by [SupabaseAppRepository]; tests use fakes.
 abstract interface class AppRepository {
   Future<AppUser?> currentUser();
   Future<AppUser> signIn({required String email, required String password});
@@ -21,9 +20,10 @@ abstract interface class AppRepository {
     required String bio,
   });
 
+  /// Events the current user is allowed to see (RLS applies server-side).
   Future<List<CircleEvent>> fetchEvents();
 
-  /// Creates the event. `event.organizerId` must be the signed-in user.
+  /// Creates the event. The organizer is always the signed-in user.
   Future<CircleEvent> createEvent(CircleEvent event);
 
   /// Joins (`join: true`) or leaves an event and returns the updated event.
@@ -36,7 +36,12 @@ abstract interface class AppRepository {
   /// Host only. Removes the event and notifies attendees.
   Future<void> cancelEvent({required String eventId, required String userId});
 
+  /// Current chat history for an event, oldest first.
   Future<List<ChatMessage>> messages(String eventId);
+
+  /// Live chat: emits the full history whenever a message is added.
+  Stream<List<ChatMessage>> watchMessages(String eventId);
+
   Future<ChatMessage> sendMessage(ChatMessage message);
 
   Future<List<AppNotification>> notifications(String userId);

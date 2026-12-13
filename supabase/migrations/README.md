@@ -9,3 +9,4 @@ numbered file for every schema change.
 
 Apply with the Supabase CLI (`supabase db push`) or paste each file into the
 SQL editor in order.
+| `0002_realtime_and_tighter_rls.sql` | realtime publication for chat and notifications; visibility-based RLS helpers (`can_see_event`, `is_attendee`) |

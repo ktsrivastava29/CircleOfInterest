@@ -6,9 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config/app_config.dart';
 import 'config/routes/app_router.dart';
 import 'core/theme/app_theme.dart';
-import 'data/db/app_database.dart';
 import 'data/repositories/app_repository.dart';
-import 'data/repositories/local_app_repository.dart';
 import 'data/repositories/supabase_app_repository.dart';
 import 'logic/auth/auth_bloc.dart';
 import 'logic/events/events_bloc.dart';
@@ -16,19 +14,13 @@ import 'logic/notifications/notifications_cubit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final AppRepository repository;
-  if (AppConfig.useSupabase) {
-    await Supabase.initialize(
-      url: AppConfig.supabaseUrl,
-      anonKey: AppConfig.supabaseAnonKey,
-    );
-    repository = SupabaseAppRepository(Supabase.instance.client);
-  } else {
-    repository = LocalAppRepository(await AppDatabase.open());
-  }
-
-  runApp(CircleOfInterestApp(repository: repository));
+  await Supabase.initialize(
+    url: AppConfig.supabaseUrl,
+    publishableKey: AppConfig.supabaseAnonKey,
+  );
+  runApp(CircleOfInterestApp(
+    repository: SupabaseAppRepository(Supabase.instance.client),
+  ));
 }
 
 class CircleOfInterestApp extends StatefulWidget {

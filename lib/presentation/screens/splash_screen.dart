@@ -15,25 +15,24 @@ class SplashScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(20),
+                width: 88,
+                height: 88,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 30,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                child: Image.asset('assets/images/logo-no-bg.png', height: 96),
+                child: const Icon(Icons.hub_rounded, size: 46, color: AppColors.brand),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'CircleOfInterest',
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4),
               ),
               const SizedBox(height: 28),
               const SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
               ),
             ],
           ),

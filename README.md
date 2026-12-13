@@ -143,24 +143,42 @@ For questions or feature requests, join our Discord or create an issue.
 
 ## ▶️ Running locally
 
+Requirements: Flutter (Dart ^3.9), Docker Desktop, and the Supabase CLI.
+
 ```bash
+# 1. Start the local backend (Postgres, Auth, Realtime, Studio). Needs Docker running.
+supabase start             # applies supabase/migrations on first start
+supabase status           # prints API URL and keys (already the app defaults)
+
+# 2. Run the app
 flutter pub get
-flutter run            # any device: Android, iOS, Windows, macOS, Linux, web
-flutter test           # widget/flow tests
+flutter run               # Windows, macOS, Linux, web, or Android/iOS device
+
+# 3. Tests
+flutter test test/app_ui_test.dart          # UI, no backend needed
+flutter test test/integration               # live checks against the local stack
 ```
 
-Demo login: `demo@circle.app` / `password123`
+Sign up in the app to create a user (there is no shared demo account).
+Stop the backend with `supabase stop`. Reset the local database with `supabase db reset`.
 
-The app currently runs on an in-memory repository (`lib/data/repositories/in_memory_app_repository.dart`)
-seeded with sample events. Screens depend only on the `AppRepository` interface, so a Supabase-backed
-implementation can be dropped in without touching UI code.
+To use a hosted Supabase project instead, apply `supabase/migrations` in order to it and run:
+
+```bash
+flutter run --dart-define=SUPABASE_URL=https://xxxx.supabase.co \
+             --dart-define=SUPABASE_ANON_KEY=your-anon-key
+```
+
+Architecture: screens → BLoCs/Cubits → `AppRepository` → `SupabaseAppRepository`.
+Business rules that must hold for everyone (capacity, host-only cancel, notifications,
+visibility of private events) live in SQL (RLS policies and triggers), not in the client.
 
 ### Project layout
 ```
 lib/
   core/            theme, breakpoints, formatters, shared widgets
-  data/            models + repository interface and in-memory implementation
-  logic/           BLoCs / Cubits (auth, events, chat)
+  data/            models, AppRepository interface, SupabaseAppRepository
+  logic/           BLoCs / Cubits (auth, events, chat, notifications)
   config/routes/   go_router setup with auth redirects
   presentation/    screens and adaptive shell (bottom bar on phones, rail on desktop/web)
 ```
@@ -176,6 +194,7 @@ Needs Android 11+ with **Developer options** enabled, and the phone and PC on th
 3. On the PC:
    ```bash
    adb pair <IP>:<PAIR_PORT> <6-digit-code>     # one time only
+adb reverse tcp:54321 tcp:54321              # phone's 127.0.0.1:54321 -> this PC's local Supabase
    ```
 4. Back on the phone's **Wireless debugging** screen, note the **IP address & Port** (a different port). Then:
    ```bash
@@ -215,6 +234,7 @@ Do not commit pairing codes or IP:port values.
 | ![Chat](docs/screenshots/chat.png) | ![Profile](docs/screenshots/profile.png) | ![Alerts](docs/screenshots/alerts.png) | ![Create event](docs/screenshots/create-event.png) |
 
 ### Known issues / next steps
+- Email confirmation is on for the project; sign-up in the app asks you to confirm before login.
+- Push notifications (FCM) are not wired yet; in-app alerts come from the database.
 - Map card on event details is a placeholder until a Google Maps key is added.
-- Data is in-memory: sign-ins and new events reset on app restart (Supabase backend not wired yet).
 - Event details status bar icons are dark over the orange header on some events.

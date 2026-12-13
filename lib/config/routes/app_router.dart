@@ -44,8 +44,7 @@ abstract final class AppRouter {
               ),
               GoRoute(
                 path: '/notifications',
-                pageBuilder: (_, _) =>
-                    const NoTransitionPage(child: NotificationsScreen()),
+                pageBuilder: (_, _) => const NoTransitionPage(child: NotificationsScreen()),
               ),
               GoRoute(
                 path: '/profile',
@@ -56,13 +55,11 @@ abstract final class AppRouter {
           GoRoute(path: '/create', builder: (_, _) => const CreateEventScreen()),
           GoRoute(
             path: '/event/:id',
-            builder: (_, state) =>
-                EventDetailScreen(eventId: state.pathParameters['id']!),
+            builder: (_, state) => EventDetailScreen(eventId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/event/:id/chat',
-            builder: (_, state) =>
-                ChatScreen(eventId: state.pathParameters['id']!),
+            builder: (_, state) => ChatScreen(eventId: state.pathParameters['id']!),
           ),
         ],
       );

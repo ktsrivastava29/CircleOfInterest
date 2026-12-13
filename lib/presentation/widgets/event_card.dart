@@ -2,8 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/avatar_stack.dart';
+import '../../core/widgets/date_badge.dart';
+import '../../core/widgets/status_pill.dart';
 import '../../data/models/circle_event.dart';
 
+/// Shared status text for an event relative to the current user.
+({String label, Color color, IconData icon})? eventStatus(
+  CircleEvent event, {
+  required bool joined,
+  required bool hosted,
+  required ColorScheme scheme,
+}) {
+  if (hosted) return (label: 'Hosting', color: AppColors.brand, icon: Icons.star_rounded);
+  if (joined) return (label: 'Going', color: AppColors.success, icon: Icons.check_circle_rounded);
+  if (event.isFull) return (label: 'Full', color: scheme.onSurfaceVariant, icon: Icons.block_rounded);
+  return null;
+}
+
+/// Vertical card used on wide layouts.
 class EventCard extends StatelessWidget {
   const EventCard({
     super.key,
@@ -23,7 +40,7 @@ class EventCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final cat = event.category;
-    final isPrivate = event.privacy == EventPrivacy.private;
+    final status = eventStatus(event, joined: joined, hosted: hosted, scheme: scheme);
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -32,66 +49,66 @@ class EventCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              height: 76,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(gradient: AppGradients.forColor(cat.color)),
-              child: Row(
+            SizedBox(
+              height: 112,
+              child: Stack(
                 children: [
-                  Icon(cat.icon, color: Colors.white, size: 28),
-                  const Spacer(),
-                  _Pill(
-                    label: isPrivate ? 'Private' : 'Public',
-                    icon: isPrivate ? Icons.lock_rounded : Icons.public_rounded,
+                  Positioned.fill(
+                    child: DecoratedBox(decoration: BoxDecoration(gradient: AppGradients.forColor(cat.color))),
+                  ),
+                  Positioned(
+                    right: -10,
+                    top: -10,
+                    child: Icon(cat.icon, size: 110, color: Colors.white.withValues(alpha: 0.14)),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: 14,
+                    child: DateBadge(date: event.startsAt),
+                  ),
+                  Positioned(
+                    right: 12,
+                    top: 12,
+                    child: _PrivacyChip(isPrivate: event.privacy == EventPrivacy.private),
                   ),
                 ],
               ),
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       cat.label.toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.brightness == Brightness.dark
-                            ? Color.lerp(cat.color, Colors.white, 0.3)
-                            : cat.color,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                      ),
+                      style: theme.textTheme.labelSmall?.copyWith(color: cat.color),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       event.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
+                      style: theme.textTheme.titleMedium?.copyWith(height: 1.25),
                     ),
-                    const Spacer(),
-                    _InfoRow(icon: Icons.schedule_rounded, text: formatWhen(event.startsAt)),
-                    const SizedBox(height: 4),
-                    _InfoRow(icon: Icons.place_outlined, text: event.location),
                     const SizedBox(height: 10),
+                    _Meta(icon: Icons.schedule_rounded, text: formatWhen(event.startsAt)),
+                    const SizedBox(height: 4),
+                    _Meta(icon: Icons.place_outlined, text: event.location),
+                    const Spacer(),
                     Row(
                       children: [
-                        Icon(Icons.group_outlined, size: 16, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${event.attendees.length}/${event.capacity}',
-                          style: theme.textTheme.labelMedium,
-                        ),
-                        const Spacer(),
-                        if (joined || hosted)
-                          _StatusBadge(
-                            label: hosted ? 'Hosting' : 'Joined',
-                            color: scheme.primary,
+                        AvatarStack(names: event.attendees.values.toList()),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${event.attendees.length}/${event.capacity} going',
+                            style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                            overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        if (status != null)
+                          StatusPill(label: status.label, color: status.color, icon: status.icon),
                       ],
                     ),
                   ],
@@ -105,77 +122,154 @@ class EventCard extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.icon, required this.text});
+/// Horizontal row card used on phones.
+class EventRow extends StatelessWidget {
+  const EventRow({
+    super.key,
+    required this.event,
+    required this.joined,
+    required this.hosted,
+    required this.onTap,
+  });
+
+  final CircleEvent event;
+  final bool joined;
+  final bool hosted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cat = event.category;
+    final status = eventStatus(event, joined: joined, hosted: hosted, scheme: scheme);
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: 92,
+                decoration: BoxDecoration(gradient: AppGradients.forColor(cat.color)),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: -14,
+                      top: -14,
+                      child: Icon(cat.icon, size: 80, color: Colors.white.withValues(alpha: 0.14)),
+                    ),
+                    Center(child: DateBadge(date: event.startsAt, width: 54)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              cat.label.toUpperCase(),
+                              style: theme.textTheme.labelSmall?.copyWith(color: cat.color),
+                            ),
+                          ),
+                          if (event.privacy == EventPrivacy.private)
+                            Icon(Icons.lock_outline_rounded, size: 14, color: scheme.onSurfaceVariant),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        event.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(height: 1.2),
+                      ),
+                      const SizedBox(height: 6),
+                      _Meta(icon: Icons.schedule_rounded, text: formatTime(event.startsAt)),
+                      const SizedBox(height: 3),
+                      _Meta(icon: Icons.place_outlined, text: event.location),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          AvatarStack(names: event.attendees.values.toList(), radius: 11),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${event.attendees.length}/${event.capacity}',
+                            style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          const Spacer(),
+                          if (status != null)
+                            StatusPill(label: status.label, color: status.color, icon: status.icon),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Meta extends StatelessWidget {
+  const _Meta({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall;
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 15, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
         ),
       ],
     );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.icon});
+class _PrivacyChip extends StatelessWidget {
+  const _PrivacyChip({required this.isPrivate});
 
-  final String label;
-  final IconData icon;
+  final bool isPrivate;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.22),
+        color: Colors.black.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: Colors.white),
+          Icon(isPrivate ? Icons.lock_rounded : Icons.public_rounded, size: 12, color: Colors.white),
           const SizedBox(width: 4),
           Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            isPrivate ? 'Invite only' : 'Public',
+            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
       ),
     );
   }

@@ -223,17 +223,7 @@ Do not commit pairing codes or IP:port values.
 
 ---
 
-## 🖼️ Screenshots (Android phone, Android 15)
-
-| Login | Discover | Event details |
-|---|---|---|
-| ![Login](docs/screenshots/login.png) | ![Discover](docs/screenshots/home.png) | ![Event details](docs/screenshots/event-detail.png) |
-
-| Group chat | Profile | Alerts | Host event |
-|---|---|---|---|
-| ![Chat](docs/screenshots/chat.png) | ![Profile](docs/screenshots/profile.png) | ![Alerts](docs/screenshots/alerts.png) | ![Create event](docs/screenshots/create-event.png) |
-
-### Rebuilt app on Supabase (Android 15, debug build)
+## 🖼️ Screenshots (Android 15, debug build)
 
 | Login (no demo hint) | Discover (live backend) | RSVP | Group chat (realtime) |
 |---|---|---|---|

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +15,7 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../data/models/app_user.dart';
 import '../../data/models/circle_event.dart';
+import '../../data/repositories/app_repository.dart';
 import '../../logic/auth/auth_bloc.dart';
 import '../../logic/events/events_bloc.dart';
 
@@ -165,9 +167,16 @@ class _Hero extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
-                'Hosted by ${event.organizerName}',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w600),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _showHost(context, event),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    'Hosted by ${event.organizerName} · View profile',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w600),
+                  ),
+                ),
               ),
             ],
           ),
@@ -365,6 +374,16 @@ class _SidePanel extends StatelessWidget {
             ],
             if (hosted) ...[
               const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/event/${event.id}/edit'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit event'),
+              ),
+              if (event.privacy == EventPrivacy.private) ...[
+                const SizedBox(height: 14),
+                _InviteCode(eventId: event.id),
+              ],
+              const SizedBox(height: 8),
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: scheme.error),
                 onPressed: () => _cancel(context),
@@ -396,4 +415,122 @@ class _InfoLine extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Host-only: shows the invite code for a private event with a copy button.
+class _InviteCode extends StatefulWidget {
+  const _InviteCode({required this.eventId});
+
+  final String eventId;
+
+  @override
+  State<_InviteCode> createState() => _InviteCodeState();
+}
+
+class _InviteCodeState extends State<_InviteCode> {
+  String? _code;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final code = await context.read<AppRepository>().inviteCode(widget.eventId);
+      if (mounted) setState(() => _code = code);
+    } on AppException {
+      // Shown as "unavailable" below.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (_loading) return const LinearProgressIndicator();
+    final code = _code;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline_rounded, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              code == null ? 'Invite code unavailable' : 'Invite code: $code',
+              style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1),
+            ),
+          ),
+          if (code != null)
+            IconButton(
+              tooltip: 'Copy code',
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: code));
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(const SnackBar(content: Text('Invite code copied')));
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens the organizer's profile with a button to message them in the event chat.
+void _showHost(BuildContext context, CircleEvent event) {
+  final repo = context.read<AppRepository>();
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => FutureBuilder<AppUser?>(
+      future: repo.profile(event.organizerId),
+      builder: (_, snap) {
+        final host = snap.data;
+        final theme = Theme.of(sheetContext);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                InitialsAvatar(name: event.organizerName, radius: 26),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(event.organizerName, style: theme.textTheme.titleLarge),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              if (snap.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator()
+              else
+                Text(
+                  (host?.bio.isNotEmpty ?? false) ? host!.bio : 'No bio yet.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  context.push('/event/${event.id}/chat');
+                },
+                icon: const Icon(Icons.forum_outlined),
+                label: Text('Message ${event.organizerName}'),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }

@@ -110,6 +110,7 @@ class _NotificationTile extends StatelessWidget {
       NotificationKind.welcome => (Icons.waving_hand_rounded, const Color(0xFFB45309)),
       NotificationKind.rsvp => (Icons.how_to_reg_rounded, const Color(0xFF047857)),
       NotificationKind.cancelled => (Icons.event_busy_rounded, scheme.error),
+      NotificationKind.updated => (Icons.edit_calendar_rounded, const Color(0xFF7C3AED)),
       NotificationKind.info => (Icons.info_outline_rounded, scheme.primary),
     };
 

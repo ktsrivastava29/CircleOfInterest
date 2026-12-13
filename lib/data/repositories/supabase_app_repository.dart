@@ -140,6 +140,47 @@ class SupabaseAppRepository implements AppRepository {
       });
 
   @override
+  Future<CircleEvent> updateEvent(CircleEvent event) => _guard(() async {
+        final row = await _client
+            .from('events')
+            .update({
+              'title': event.title,
+              'description': event.description,
+              'category': event.category.name,
+              'starts_at': event.startsAt.toUtc().toIso8601String(),
+              'location': event.location,
+              'capacity': event.capacity,
+            })
+            .eq('id', event.id)
+            .select(_eventSelect)
+            .single();
+        return _eventFromRow(row);
+      });
+
+  @override
+  Future<CircleEvent> joinByInviteCode(String code) => _guard(() async {
+        final eventId = await _client.rpc('join_by_code', params: {'p_code': code.trim()});
+        final row = await _client.from('events').select(_eventSelect).eq('id', eventId as String).single();
+        return _eventFromRow(row);
+      });
+
+  @override
+  Future<String?> inviteCode(String eventId) => _guard(() async {
+        final row = await _client
+            .from('event_invites')
+            .select('code')
+            .eq('event_id', eventId)
+            .maybeSingle();
+        return row?['code'] as String?;
+      });
+
+  @override
+  Future<AppUser?> profile(String userId) => _guard(() async {
+        final row = await _client.from('profiles').select().eq('id', userId).maybeSingle();
+        return row == null ? null : _userFromRow(row);
+      });
+
+  @override
   Future<void> cancelEvent({required String eventId, required String userId}) =>
       _guard(() => _client.rpc('cancel_event', params: {'p_event_id': eventId}));
 
@@ -272,6 +313,10 @@ class SupabaseAppRepository implements AppRepository {
     if (msg.contains('This event is full')) return 'This event is full.';
     if (msg.contains('Only the host')) return 'Only the host can cancel this event.';
     if (msg.contains('no longer exists')) return 'This event no longer exists.';
+    if (msg.contains('invite code is not valid')) return 'That invite code is not valid.';
+    if (msg.contains('Capacity cannot be below')) {
+      return 'Capacity cannot be lower than the number of people already going.';
+    }
     if (e.code == '23505') return "You've already joined this event.";
     if (e.code == '42501') return "You don't have permission to do that.";
     return 'Something went wrong. Please try again.';

@@ -8,6 +8,18 @@ import '../../data/repositories/app_repository.dart';
 /// Which slice of events the Discover tab shows.
 enum EventScope { all, joined, hosting }
 
+/// When an event starts, relative to now.
+enum DateFilter {
+  any('Any time'),
+  today('Today'),
+  week('This week'),
+  month('This month');
+
+  const DateFilter(this.label);
+
+  final String label;
+}
+
 sealed class EventsEvent extends Equatable {
   const EventsEvent();
 
@@ -61,6 +73,42 @@ final class EventCreated extends EventsEvent {
   List<Object?> get props => [event];
 }
 
+final class EventDateFilterChanged extends EventsEvent {
+  const EventDateFilterChanged(this.filter);
+
+  final DateFilter filter;
+
+  @override
+  List<Object?> get props => [filter];
+}
+
+final class EventLocationChanged extends EventsEvent {
+  const EventLocationChanged(this.query);
+
+  final String query;
+
+  @override
+  List<Object?> get props => [query];
+}
+
+final class EventUpdated extends EventsEvent {
+  const EventUpdated(this.event);
+
+  final CircleEvent event;
+
+  @override
+  List<Object?> get props => [event];
+}
+
+final class EventJoinedByCode extends EventsEvent {
+  const EventJoinedByCode(this.code);
+
+  final String code;
+
+  @override
+  List<Object?> get props => [code];
+}
+
 final class EventRsvpToggled extends EventsEvent {
   const EventRsvpToggled({required this.eventId, required this.userId});
 
@@ -91,6 +139,8 @@ class EventsState extends Equatable {
     this.query = '',
     this.category,
     this.scope = EventScope.all,
+    this.dateFilter = DateFilter.any,
+    this.locationQuery = '',
     this.error,
     this.message,
   });
@@ -101,6 +151,8 @@ class EventsState extends Equatable {
   final String query;
   final EventCategory? category;
   final EventScope scope;
+  final DateFilter dateFilter;
+  final String locationQuery;
 
   /// Set for one emitted state after a failed action, so the UI can show it.
   final String? error;
@@ -116,6 +168,8 @@ class EventsState extends Equatable {
     EventCategory? category,
     bool clearCategory = false,
     EventScope? scope,
+    DateFilter? dateFilter,
+    String? locationQuery,
     String? error,
     String? message,
   }) =>
@@ -126,9 +180,23 @@ class EventsState extends Equatable {
         query: query ?? this.query,
         category: clearCategory ? null : (category ?? this.category),
         scope: scope ?? this.scope,
+        dateFilter: dateFilter ?? this.dateFilter,
+        locationQuery: locationQuery ?? this.locationQuery,
         error: error,
         message: message,
       );
+
+  bool _inDateRange(DateTime start) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    return switch (dateFilter) {
+      DateFilter.any => true,
+      DateFilter.today => start.isBefore(tomorrow),
+      DateFilter.week => start.isBefore(today.add(const Duration(days: 7))),
+      DateFilter.month => start.isBefore(DateTime(now.year, now.month + 1, now.day)),
+    };
+  }
 
   bool _relevant(CircleEvent e) {
     if (!e.canSee(userId)) return false;
@@ -147,6 +215,9 @@ class EventsState extends Equatable {
       if (!_relevant(e)) return false;
       if (e.startsAt.isBefore(cutoff)) return false;
       if (category != null && e.category != category) return false;
+      if (!_inDateRange(e.startsAt)) return false;
+      final place = locationQuery.trim().toLowerCase();
+      if (place.isNotEmpty && !e.location.toLowerCase().contains(place)) return false;
       if (q.isEmpty) return true;
       return e.title.toLowerCase().contains(q) ||
           e.description.toLowerCase().contains(q) ||
@@ -180,8 +251,18 @@ class EventsState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [status, events, userId, query, category, scope, error, message];
+  List<Object?> get props => [
+        status,
+        events,
+        userId,
+        query,
+        category,
+        scope,
+        dateFilter,
+        locationQuery,
+        error,
+        message,
+      ];
 }
 
 class EventsBloc extends Bloc<EventsEvent, EventsState> {
@@ -196,6 +277,10 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
     );
     on<EventsScopeSelected>((e, emit) => emit(state.copyWith(scope: e.scope)));
     on<EventCreated>(_onCreated);
+    on<EventDateFilterChanged>((e, emit) => emit(state.copyWith(dateFilter: e.filter)));
+    on<EventLocationChanged>((e, emit) => emit(state.copyWith(locationQuery: e.query)));
+    on<EventUpdated>(_onUpdated);
+    on<EventJoinedByCode>(_onJoinedByCode);
     on<EventRsvpToggled>(_onRsvp);
     on<EventCancelled>(_onCancelled);
   }
@@ -218,6 +303,33 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
       emit(state.copyWith(
         events: [...state.events, created],
         message: 'Event published',
+      ));
+    } on AppException catch (e) {
+      emit(state.copyWith(error: e.message));
+    }
+  }
+
+  Future<void> _onUpdated(EventUpdated event, Emitter<EventsState> emit) async {
+    try {
+      final saved = await _repo.updateEvent(event.event);
+      emit(state.copyWith(
+        events: [for (final e in state.events) e.id == saved.id ? saved : e],
+        message: 'Event updated. Attendees have been notified.',
+      ));
+    } on AppException catch (e) {
+      emit(state.copyWith(error: e.message));
+    }
+  }
+
+  Future<void> _onJoinedByCode(EventJoinedByCode event, Emitter<EventsState> emit) async {
+    try {
+      final joined = await _repo.joinByInviteCode(event.code);
+      final exists = state.events.any((e) => e.id == joined.id);
+      emit(state.copyWith(
+        events: exists
+            ? [for (final e in state.events) e.id == joined.id ? joined : e]
+            : [...state.events, joined],
+        message: "You're in! See you there.",
       ));
     } on AppException catch (e) {
       emit(state.copyWith(error: e.message));

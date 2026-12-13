@@ -41,6 +41,8 @@ CircleOfInterests makes it simple to:
 - Discover upcoming events  
 - Search & Filter by category, location, date  
 - Event list with cards showing basic info
+- Date filter (any time, today, this week, this month) and place filter
+- Join a private event with an invite code
 
 ---
 
@@ -50,6 +52,8 @@ CircleOfInterests makes it simple to:
 - Organizer contact  
 - RSVP / Join Button  
 - Attendee list (optional)  
+- Host profile: tap "Hosted by" to see the host's bio and message them
+- Host: edit the event (attendees are notified) and, for private events, see the invite code
 
 ---
 
@@ -58,6 +62,7 @@ CircleOfInterests makes it simple to:
 - Location picker (Google Maps integration)  
 - Category (Book Club, Workshop, etc.)  
 - Privacy setting (Public / Private)
+- Private events get an invite code that members enter to join
 
 ---
 
@@ -74,8 +79,7 @@ CircleOfInterests makes it simple to:
 ---
 
 ### ✅ 7. Notifications
-- Push notifications for upcoming events  
-- Event updates
+- In-app alerts for RSVPs, cancellations and event updates (push notifications are not wired yet)
 
 ---
 

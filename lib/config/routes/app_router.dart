@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../logic/auth/auth_bloc.dart';
+import '../../logic/events/events_bloc.dart';
 import '../../presentation/screens/chat_screen.dart';
 import '../../presentation/screens/create_event_screen.dart';
 import '../../presentation/screens/event_detail_screen.dart';
@@ -53,6 +55,14 @@ abstract final class AppRouter {
             ],
           ),
           GoRoute(path: '/create', builder: (_, _) => const CreateEventScreen()),
+          GoRoute(
+            path: '/event/:id/edit',
+            builder: (context, state) {
+              final id = state.pathParameters['id']!;
+              final event = context.read<EventsBloc>().state.eventById(id);
+              return CreateEventScreen(existing: event);
+            },
+          ),
           GoRoute(
             path: '/event/:id',
             builder: (_, state) => EventDetailScreen(eventId: state.pathParameters['id']!),

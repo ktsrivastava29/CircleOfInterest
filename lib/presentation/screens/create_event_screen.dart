@@ -14,7 +14,10 @@ import '../../logic/auth/auth_bloc.dart';
 import '../../logic/events/events_bloc.dart';
 
 class CreateEventScreen extends StatefulWidget {
-  const CreateEventScreen({super.key});
+  /// When set, the form edits this event instead of creating one.
+  const CreateEventScreen({super.key, this.existing});
+
+  final CircleEvent? existing;
 
   @override
   State<CreateEventScreen> createState() => _CreateEventScreenState();
@@ -31,9 +34,22 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   DateTime _date = DateTime.now().add(const Duration(days: 2));
   TimeOfDay _time = const TimeOfDay(hour: 18, minute: 30);
 
+  bool get _editing => widget.existing != null;
+
   @override
   void initState() {
     super.initState();
+    final e = widget.existing;
+    if (e != null) {
+      _title.text = e.title;
+      _description.text = e.description;
+      _location.text = e.location;
+      _capacity.text = '${e.capacity}';
+      _category = e.category;
+      _privacy = e.privacy;
+      _date = DateTime(e.startsAt.year, e.startsAt.month, e.startsAt.day);
+      _time = TimeOfDay(hour: e.startsAt.hour, minute: e.startsAt.minute);
+    }
     for (final c in [_title, _description, _location, _capacity]) {
       c.addListener(() => setState(() {}));
     }
@@ -69,6 +85,24 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final user = context.read<AuthBloc>().state.user;
     if (user == null) return;
+    final existing = widget.existing;
+    if (existing != null) {
+      context.read<EventsBloc>().add(EventUpdated(CircleEvent(
+            id: existing.id,
+            title: _title.text.trim(),
+            description: _description.text.trim(),
+            category: _category,
+            startsAt: _startsAt,
+            location: _location.text.trim(),
+            organizerId: existing.organizerId,
+            organizerName: existing.organizerName,
+            privacy: existing.privacy,
+            capacity: int.parse(_capacity.text.trim()),
+            attendees: existing.attendees,
+          )));
+      context.pop();
+      return;
+    }
     context.read<EventsBloc>().add(EventCreated(CircleEvent(
           id: '',
           title: _title.text.trim(),
@@ -179,20 +213,22 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
               ButtonSegment(value: EventPrivacy.private, icon: Icon(Icons.lock_outline_rounded), label: Text('Invite only')),
             ],
             selected: {_privacy},
-            onSelectionChanged: (s) => setState(() => _privacy = s.first),
+            onSelectionChanged: _editing ? null : (s) => setState(() => _privacy = s.first),
           ),
           const SizedBox(height: 8),
           Text(
-            _privacy == EventPrivacy.public
-                ? 'Anyone can find and join this event.'
-                : 'Only people who RSVP can see this event.',
+            _editing
+                ? 'Privacy cannot be changed after publishing.'
+                : _privacy == EventPrivacy.public
+                    ? 'Anyone can find and join this event.'
+                    : 'Only people with the invite code can join. You will get the code after publishing.',
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 32),
           FilledButton.icon(
             onPressed: _submit,
             icon: const Icon(Icons.celebration_rounded),
-            label: const Text('Publish event'),
+            label: Text(_editing ? 'Save changes' : 'Publish event'),
           ),
         ],
       ),
@@ -205,7 +241,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
           icon: const Icon(Icons.close_rounded),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Host an event'),
+        title: Text(_editing ? 'Edit event' : 'Host an event'),
       ),
       body: SafeArea(
         child: PageContainer(

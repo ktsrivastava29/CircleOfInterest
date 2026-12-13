@@ -33,6 +33,18 @@ abstract interface class AppRepository {
     required bool join,
   });
 
+  /// Host only. Saves the new details; attendees are notified by the database.
+  Future<CircleEvent> updateEvent(CircleEvent event);
+
+  /// Joins a private event with its invite code. Returns the event.
+  Future<CircleEvent> joinByInviteCode(String code);
+
+  /// Host only: the invite code for a private event, or null.
+  Future<String?> inviteCode(String eventId);
+
+  /// Public profile of any user (name, bio). Null if not found.
+  Future<AppUser?> profile(String userId);
+
   /// Host only. Removes the event and notifies attendees.
   Future<void> cancelEvent({required String eventId, required String userId});
 

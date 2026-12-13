@@ -17,6 +17,19 @@ class FakeAppRepository implements AppRepository {
       bio: 'Testing',
     );
     _passwords['demo@circle.app'] = 'password123';
+    _codes['SECRET42'] = 'p1';
+    _events.add(CircleEvent(
+      id: 'p1',
+      title: 'Private supper club',
+      description: 'Invite only dinner for friends.',
+      category: EventCategory.art,
+      startsAt: DateTime.now().add(const Duration(days: 5)),
+      location: 'Riverside',
+      organizerId: 'organizer',
+      organizerName: 'Asha',
+      privacy: EventPrivacy.private,
+      capacity: 6,
+    ));
     _events.add(CircleEvent(
       id: 'e1',
       title: 'Sunday Mystery Book Club',
@@ -76,7 +89,9 @@ class FakeAppRepository implements AppRepository {
 
   @override
   Future<CircleEvent> createEvent(CircleEvent event) async {
-    final created = event.copyWith(id: 'e${_events.length + 1}');
+    final id = 'e${_events.length + 1}';
+    if (event.privacy == EventPrivacy.private) _codes['CODE$id'] = id;
+    final created = event.copyWith(id: id);
     _events.add(created);
     return created;
   }
@@ -95,6 +110,34 @@ class FakeAppRepository implements AppRepository {
     _events[i] = updated;
     return updated;
   }
+
+  final _codes = <String, String>{};
+
+  @override
+  Future<CircleEvent> updateEvent(CircleEvent event) async {
+    final i = _events.indexWhere((e) => e.id == event.id);
+    final updated = event.copyWith(attendees: _events[i].attendees);
+    _events[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<CircleEvent> joinByInviteCode(String code) async {
+    final id = _codes[code.trim().toUpperCase()];
+    if (id == null) throw const AppException('That invite code is not valid.');
+    return setRsvp(eventId: id, userId: _current!, join: true);
+  }
+
+  @override
+  Future<String?> inviteCode(String eventId) async {
+    for (final entry in _codes.entries) {
+      if (entry.value == eventId) return entry.key;
+    }
+    return null;
+  }
+
+  @override
+  Future<AppUser?> profile(String userId) async => _users[userId];
 
   @override
   Future<void> cancelEvent({required String eventId, required String userId}) async {

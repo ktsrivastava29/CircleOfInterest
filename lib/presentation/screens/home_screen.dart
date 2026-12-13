@@ -58,6 +58,10 @@ class HomeScreen extends StatelessWidget {
                         const SizedBox(height: 14),
                         const _CategoryBar(),
                         const SizedBox(height: 10),
+                        const _DateAndPlaceFilters(),
+                        const SizedBox(height: 6),
+                        const _JoinByCodeButton(),
+                        const SizedBox(height: 10),
                       ],
                     ),
                   ),
@@ -271,5 +275,89 @@ class _EventList extends StatelessWidget {
         ]);
       },
     );
+  }
+}
+
+class _DateAndPlaceFilters extends StatelessWidget {
+  const _DateAndPlaceFilters();
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = context.select((EventsBloc b) => b.state.dateFilter);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final f in DateFilter.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: const Icon(Icons.calendar_today_rounded, size: 14),
+                    label: Text(f.label),
+                    selected: selected == f,
+                    onSelected: (_) => context.read<EventsBloc>().add(EventDateFilterChanged(f)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          onChanged: (v) => context.read<EventsBloc>().add(EventLocationChanged(v)),
+          decoration: const InputDecoration(
+            hintText: 'Filter by place (e.g. Library)',
+            prefixIcon: Icon(Icons.place_outlined),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _JoinByCodeButton extends StatelessWidget {
+  const _JoinByCodeButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => _showJoinDialog(context),
+        icon: const Icon(Icons.vpn_key_outlined),
+        label: const Text('Have an invite code?'),
+      ),
+    );
+  }
+}
+
+Future<void> _showJoinDialog(BuildContext context) async {
+  final controller = TextEditingController();
+  final code = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Join a private event'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.characters,
+        decoration: const InputDecoration(labelText: 'Invite code'),
+        onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+          child: const Text('Join'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (code != null && code.trim().isNotEmpty && context.mounted) {
+    context.read<EventsBloc>().add(EventJoinedByCode(code));
   }
 }

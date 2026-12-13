@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum NotificationKind { welcome, rsvp, cancelled, info }
+enum NotificationKind { welcome, rsvp, cancelled, updated, info }
 
 class AppNotification extends Equatable {
   const AppNotification({

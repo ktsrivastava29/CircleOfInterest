@@ -43,4 +43,18 @@ void main() {
     await _logIn(tester, password: 'nope123');
     expect(find.text('Wrong email or password.'), findsOneWidget);
   });
+
+  testWidgets('join a private event with an invite code from Discover', (tester) async {
+    await _pumpApp(tester, const Size(390, 844));
+    await _logIn(tester);
+
+    await tester.tap(find.text('Have an invite code?'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField).last, 'secret42');
+    await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+    await _settle(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text("You're in! See you there."), findsOneWidget);
+  });
 }

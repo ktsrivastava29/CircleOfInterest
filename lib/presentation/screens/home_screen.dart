@@ -59,9 +59,8 @@ class HomeScreen extends StatelessWidget {
                         const _CategoryBar(),
                         const SizedBox(height: 10),
                         const _DateAndPlaceFilters(),
-                        const SizedBox(height: 6),
                         const _JoinByCodeButton(),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 4),
                       ],
                     ),
                   ),
@@ -296,7 +295,6 @@ class _DateAndPlaceFilters extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    avatar: const Icon(Icons.calendar_today_rounded, size: 14),
                     label: Text(f.label),
                     selected: selected == f,
                     onSelected: (_) => context.read<EventsBloc>().add(EventDateFilterChanged(f)),
@@ -305,12 +303,13 @@ class _DateAndPlaceFilters extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         TextField(
           onChanged: (v) => context.read<EventsBloc>().add(EventLocationChanged(v)),
           decoration: const InputDecoration(
+            isDense: true,
             hintText: 'Filter by place (e.g. Library)',
-            prefixIcon: Icon(Icons.place_outlined),
+            prefixIcon: Icon(Icons.place_outlined, size: 20),
           ),
         ),
       ],
@@ -335,29 +334,50 @@ class _JoinByCodeButton extends StatelessWidget {
 }
 
 Future<void> _showJoinDialog(BuildContext context) async {
-  final controller = TextEditingController();
   final code = await showDialog<String>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (_) => const _JoinCodeDialog(),
+  );
+  if (code != null && code.trim().isNotEmpty && context.mounted) {
+    context.read<EventsBloc>().add(EventJoinedByCode(code));
+  }
+}
+
+/// Owns its controller so it is disposed only after the dialog is gone.
+class _JoinCodeDialog extends StatefulWidget {
+  const _JoinCodeDialog();
+
+  @override
+  State<_JoinCodeDialog> createState() => _JoinCodeDialogState();
+}
+
+class _JoinCodeDialogState extends State<_JoinCodeDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
       title: const Text('Join a private event'),
       content: TextField(
-        controller: controller,
+        controller: _controller,
         autofocus: true,
         textCapitalization: TextCapitalization.characters,
         decoration: const InputDecoration(labelText: 'Invite code'),
-        onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+        onSubmitted: (v) => Navigator.of(context).pop(v),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
           child: const Text('Join'),
         ),
       ],
-    ),
-  );
-  controller.dispose();
-  if (code != null && code.trim().isNotEmpty && context.mounted) {
-    context.read<EventsBloc>().add(EventJoinedByCode(code));
+    );
   }
 }
